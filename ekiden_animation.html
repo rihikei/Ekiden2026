@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>R08 比企一周駅伝 順位変動LIVEトラッカー</title>
+<style>
+  :root {
+    --bg-dark: #0b1120;
+    --panel-bg: #1e293b;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --accent: #38bdf8;
+    --g1-bg: linear-gradient(90deg, #dc2626, #ef4444);
+    --g2-bg: linear-gradient(90deg, #16a34a, #22c55e);
+    --g3-bg: linear-gradient(90deg, #2563eb, #3b82f6);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  /* ヘッダー（テレビ中継テロップ風） */
+  header {
+    background: linear-gradient(90deg, #0f172a 0%, #1e3a8a 50%, #0f172a 100%);
+    border-bottom: 3px solid #38bdf8;
+    padding: 10px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    z-index: 10;
+  }
+  .title-area { display: flex; align-items: center; gap: 14px; }
+  .live-badge {
+    background: #ef4444;
+    color: #fff;
+    font-weight: 900;
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    letter-spacing: 1px;
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  h1 { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; }
+  .checkpoint-display {
+    text-align: right;
+    background: rgba(15, 23, 42, 0.85);
+    padding: 6px 18px;
+    border-radius: 8px;
+    border: 1px solid #38bdf8;
+  }
+  .sec-num { font-size: 22px; font-weight: 900; color: #facc15; }
+  .sec-place { font-size: 13px; color: #cbd5e1; margin-left: 8px; }
+
+  /* メインエリア */
+  main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    padding: 12px 20px;
+    gap: 20px;
+  }
+  /* 左側：リアルタイム順位ボード */
+  .board-container {
+    width: 390px;
+    background: var(--panel-bg);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #334155;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  .board-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-muted);
+    padding-bottom: 6px;
+    border-bottom: 1px solid #334155;
+    margin-bottom: 6px;
+  }
+  .rank-list {
+    position: relative;
+    flex: 1;
+    width: 100%;
+  }
+  .team-row {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 25px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    border-radius: 5px;
+    background: rgba(15, 23, 42, 0.75);
+    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s, background-color 0.3s;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .team-row:hover { border-color: #facc15; background: rgba(30, 41, 59, 0.95); }
+  .team-row.dimmed { opacity: 0.25; }
+  .team-row.highlighted { border-color: #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.5); z-index: 5; }
+
+  .rank-badge {
+    width: 28px;
+    font-weight: 900;
+    font-size: 13px;
+    text-align: center;
+    margin-right: 8px;
+    border-radius: 4px;
+    padding: 1px 0;
+  }
+  .rank-1 { background: #ffd700; color: #422006; }
+  .rank-2 { background: #e2e8f0; color: #0f172a; }
+  .rank-3 { background: #cd7f32; color: #ffffff; }
+  .rank-other { color: #cbd5e1; }
+
+  .class-pill {
+    width: 68px;
+    text-align: center;
+    font-weight: 800;
+    font-size: 13px;
+    padding: 2px 0;
+    border-radius: 4px;
+    color: #fff;
+    margin-right: 10px;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+  }
+  .g-1 { background: var(--g1-bg); }
+  .g-2 { background: var(--g2-bg); }
+  .g-3 { background: var(--g3-bg); }
+
+  .bar-wrap {
+    flex: 1;
+    height: 12px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-right: 10px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .diff-badge {
+    width: 44px;
+    text-align: right;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .up { color: #f87171; }
+  .down { color: #60a5fa; }
+  .same { color: #64748b; }
+
+  /* 右側：順位推移グラフ（SVG）＋実況テロップ */
+  .chart-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .svg-card {
+    flex: 1;
+    background: var(--panel-bg);
+    border-radius: 10px;
+    padding: 14px;
+    border: 1px solid #334155;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .legend {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .legend-items { display: flex; gap: 16px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-weight: bold; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; }
+  svg { width: 100%; height: 100%; overflow: visible; }
+
+  /* 実況ニュースバー */
+  .ticker-box {
+    background: linear-gradient(90deg, #1e293b, #0f172a);
+    border-left: 5px solid #facc15;
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-size: 15px;
+    font-weight: bold;
+    color: #f8fafc;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+  }
+  .ticker-label {
+    color: #facc15;
+    margin-right: 10px;
+    font-size: 13px;
+    background: rgba(250, 204, 21, 0.15);
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  /* コントロールパネル */
+  footer {
+    background: #0f172a;
+    border-top: 1px solid #334155;
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  button {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    padding: 7px 16px;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  button:hover { background: #3b82f6; }
+  button.secondary { background: #334155; }
+  button.secondary:hover { background: #475569; }
+  input[type="range"] { flex: 1; accent-color: #38bdf8; cursor: pointer; }
+  .speed-select {
+    background: #1e293b;
+    color: #fff;
+    border: 1px solid #475569;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <span class="live-badge">EKIDEN LIVE</span>
+    <h1>R08 比企一周駅伝 順位変動トラッカー（全15区間）</h1>
+  </div>
+  <div class="checkpoint-display">
+    <span class="sec-num" id="secTitle">1区終了</span>
+    <span class="sec-place" id="secPlace">2区中継所：山田下集会所</span>
+  </div>
+</header>
+
+<main>
+  <!-- 左：リアルタイム順位表 -->
+  <div class="board-container">
+    <div class="board-header">
+      <span>順位 / クラス（クリックで強調追跡）</span>
+      <span>前区比</span>
+    </div>
+    <div class="rank-list" id="rankList"></div>
+  </div>
+
+  <!-- 右：順位推移チャート＆テロップ -->
+  <div class="chart-area">
+    <div class="svg-card">
+      <div class="legend">
+        <div class="legend-items">
+          <div class="legend-item"><span class="dot g-3"></span>3年生（青）</div>
+          <div class="legend-item"><span class="dot g-2"></span>2年生（緑）</div>
+          <div class="legend-item"><span class="dot g-1"></span>1年生（赤）</div>
+        </div>
+        <div style="color:#94a3b8; font-size:12px;">※行または線をクリックでクラス個別追跡／解除</div>
+      </div>
+      <svg id="bumpChart" viewBox="0 0 820 500" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="ticker-box">
+      <span class="ticker-label">速報ハイライト</span>
+      <span id="tickerText">1区は2年5組がトップ通過！3年6組、1年4組が続く好スタート！</span>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <button id="playBtn">▶ 再生</button>
+  <button class="secondary" id="prevBtn">◀ 前区</button>
+  <button class="secondary" id="nextBtn">次区 ▶</button>
+  <input type="range" id="secSlider" min="0" max="14" value="0">
+  <select id="speedSelect" class="speed-select">
+    <option value="1800">速度: ゆっくり (1.8秒/区)</option>
+    <option value="1200" selected>速度: 標準 (1.2秒/区)</option>
+    <option value="700">速度: 高速 (0.7秒/区)</option>
+  </select>
+</footer>
+
+<script>
+const checkpoints = [
+  { name: "1区終了", place: "2区中継所：山田下集会所", msg: "1区は2年5組がトップ通過！2位に3年6組、3位に1年4組が続く波乱の幕開け！" },
+  { name: "2区終了", place: "3区中継所：水房集会所", msg: "2年7組が7位から一気に首位浮上！3年1組も3位へ上がり上位戦線へ！" },
+  { name: "3区終了", place: "4区中継所：杉山公民館", msg: "2年7組が首位キープ！2年3組が2位へ浮上し、2年生勢が上位を席巻！" },
+  { name: "4区終了", place: "5区中継所：中爪文化センター", msg: "2年7組が3区間連続トップ！しかし背後には3年1組が2位まで迫る！" },
+  { name: "5区終了", place: "6区中継所：小川町農村センター", msg: "ついに3年1組が首位奪取！ここから王者の独走劇が始まる！" },
+  { name: "6区終了", place: "7区中継所：ふれあいの里田黒", msg: "3年1組がトップ堅持！2位には2年1組が浮上し、ワンツー体制へ！" },
+  { name: "7区終了", place: "8区中継所：大蔵構造改善センター", msg: "3年1組、2年1組が盤石の走り！3年3組が4位まで順位を上げてきた！" },
+  { name: "8区終了", place: "9区中継所：神戸神社", msg: "3位争いが激化！2年6組が5位から3位へ浮上し表彰台圏内へ！" },
+  { name: "9区終了", place: "10区中継所：上郷公会堂", msg: "3年3組が再び3位へ！次の10区では12クラスが一斉繰り上げスタートへ！" },
+  { name: "10区終了", place: "11区中継所：下押垂公会堂", msg: "2年8組が22位→11位の驚異の11人抜き！会場が大きく沸く！" },
+  { name: "11区終了", place: "12区中継所：鷲神社", msg: "2年6組が再び3位奪還！3年4組も9位→6位へ3人抜きの快走！" },
+  { name: "12区終了", place: "13区中継所：無量寺", msg: "3年2組が9位→6位へ浮上！レースはいよいよ最終盤へ突入！" },
+  { name: "13区終了", place: "14区中継所：田甲文化センター", msg: "3年3組が4位→2位へ大躍進！2年4組も10位→6位へジャンプアップ！" },
+  { name: "14区終了", place: "15区中継所：平野市民活動センター", msg: "最終アンカー区間へ！2位・3年3組と3位・2年6組はわずか2秒差の大接戦！" },
+  { name: "15区ゴール！", place: "フィニッシュ：松山高校", msg: "【最終結果】3年1組が5区から首位を譲らず完全優勝！2位は最終区逆転の2年6組、3位は3年3組！" }
+];
+
+const teams = [
+  { id: "3-1", label: "3年1組", grade: 3, ranks: [4, 3, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
+  { id: "2-6", label: "2年6組", grade: 2, ranks: [12, 7, 7, 6, 7, 4, 5, 3, 4, 4, 3, 3, 3, 3, 2] },
+  { id: "3-3", label: "3年3組", grade: 3, ranks: [6, 5, 5, 7, 6, 5, 4, 4, 3, 3, 4, 4, 2, 2, 3] },
+  { id: "2-1", label: "2年1組", grade: 2, ranks: [14, 9, 6, 3, 3, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4] },
+  { id: "2-2", label: "2年2組", grade: 2, ranks: [16, 15, 13, 15, 13, 9, 9, 7, 6, 6, 5, 5, 5, 5, 5] },
+  { id: "2-4", label: "2年4組", grade: 2, ranks: [9, 8, 4, 4, 10, 11, 10, 10, 12, 10, 10, 10, 6, 6, 6] },
+  { id: "3-4", label: "3年4組", grade: 3, ranks: [5, 6, 9, 9, 8, 8, 8, 9, 9, 9, 6, 7, 7, 7, 7] },
+  { id: "3-2", label: "3年2組", grade: 3, ranks: [15, 13, 8, 8, 4, 6, 7, 6, 8, 7, 9, 6, 9, 9, 8] },
+  { id: "3-7", label: "3年7組", grade: 3, ranks: [11, 16, 17, 10, 5, 7, 6, 8, 7, 8, 8, 8, 10, 8, 9] },
+  { id: "2-8", label: "2年8組", grade: 2, ranks: [10, 22, 21, 12, 12, 13, 15, 17, 21, 19, 16, 14, 13, 11, 10] },
+  { id: "2-7", label: "2年7組", grade: 2, ranks: [7, 1, 1, 1, 18, 15, 12, 12, 11, 12, 11, 11, 11, 12, 11] },
+  { id: "2-3", label: "2年3組", grade: 2, ranks: [8, 4, 2, 5, 2, 3, 3, 5, 5, 5, 7, 9, 8, 10, 12] },
+  { id: "1-8", label: "1年8組", grade: 1, ranks: [20, 19, 16, 19, 15, 21, 18, 20, 16, 15, 12, 13, 14, 13, 13] },
+  { id: "2-5", label: "2年5組", grade: 2, ranks: [1, 2, 10, 16, 20, 20, 16, 15, 14, 13, 13, 12, 12, 14, 14] },
+  { id: "3-8", label: "3年8組", grade: 3, ranks: [18, 17, 22, 21, 19, 14, 13, 13, 17, 20, 19, 18, 17, 16, 15] },
+  { id: "1-1", label: "1年1組", grade: 1, ranks: [17, 14, 12, 14, 11, 12, 14, 14, 13, 14, 14, 15, 16, 15, 16] },
+  { id: "1-3", label: "1年3組", grade: 1, ranks: [22, 23, 23, 22, 22, 22, 22, 21, 19, 18, 17, 19, 18, 18, 17] },
+  { id: "1-9", label: "1年9組", grade: 1, ranks: [23, 18, 18, 20, 17, 19, 19, 18, 18, 16, 20, 20, 19, 19, 18] },
+  { id: "1-6", label: "1年6組", grade: 1, ranks: [13, 10, 15, 11, 9, 10, 11, 11, 10, 11, 15, 16, 15, 17, 19] },
+  { id: "1-2", label: "1年2組", grade: 1, ranks: [19, 20, 19, 18, 16, 16, 17, 16, 15, 17, 18, 17, 20, 20, 20] },
+  { id: "1-4", label: "1年4組", grade: 1, ranks: [3, 11, 11, 13, 14, 17, 20, 19, 20, 21, 21, 21, 21, 21, 21] },
+  { id: "1-5", label: "1年5組", grade: 1, ranks: [21, 25, 25, 25, 23, 23, 23, 23, 24, 23, 24, 23, 22, 22, 22] },
+  { id: "1-7", label: "1年7組", grade: 1, ranks: [24, 21, 20, 23, 24, 24, 24, 24, 23, 24, 22, 22, 23, 23, 23] },
+  { id: "3-5", label: "3年5組", grade: 3, ranks: [25, 24, 24, 24, 25, 25, 25, 25, 25, 25, 25, 25, 24, 24, 24] },
+  { id: "3-6", label: "3年6組", grade: 3, ranks: [2, 12, 14, 17, 21, 18, 21, 22, 22, 22, 23, 24, 25, 25, 25] }
+];
+
+let currentSec = 0;
+let isPlaying = false;
+let timer = null;
+let selectedTeam = null;
+
+const rankListEl = document.getElementById("rankList");
+const svgEl = document.getElementById("bumpChart");
+const secTitleEl = document.getElementById("secTitle");
+const secPlaceEl = document.getElementById("secPlace");
+const tickerTextEl = document.getElementById("tickerText");
+const secSlider = document.getElementById("secSlider");
+const playBtn = document.getElementById("playBtn");
+
+// 順位ボード行の初期生成
+const rowElements = {};
+teams.forEach(team => {
+  const row = document.createElement("div");
+  row.className = "team-row";
+  row.innerHTML = `
+    <span class="rank-badge"></span>
+    <span class="class-pill g-${team.grade}">${team.label}</span>
+    <div class="bar-wrap"><div class="bar-fill g-${team.grade}"></div></div>
+    <span class="diff-badge"></span>
+  `;
+  row.addEventListener("click", () => toggleSelect(team.id));
+  rankListEl.appendChild(row);
+  rowElements[team.id] = row;
+});
+
+function toggleSelect(id) {
+  selectedTeam = (selectedTeam === id) ? null : id;
+  updateView();
+}
+
+// SVGグリッド描画
+function drawGrid() {
+  const padL = 36, padR = 55, padT = 18, padB = 26;
+  const w = 820 - padL - padR;
+  const h = 500 - padT - padB;
+  let html = "";
+
+  // 横線（順位 1〜25）
+  for (let r = 1; r <= 25; r++) {
+    const y = padT + ((r - 1) / 24) * h;
+    const isMajor = (r === 1 || r % 5 === 0);
+    html += `<line x1="${padL}" y1="${y}" x2="${padL + w}" y2="${y}" stroke="${isMajor ? '#334155' : '#1e293b'}" stroke-width="1"/>`;
+    if (isMajor) {
+      html += `<text x="${padL - 8}" y="${y + 4}" fill="#94a3b8" font-size="11" text-anchor="end">${r}位</text>`;
+    }
+  }
+  // 縦線（1区〜15区）
+  for (let s = 0; s < 15; s++) {
+    const x = padL + (s / 14) * w;
+    html += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + h}" stroke="#1e293b" stroke-width="1"/>`;
+    html += `<text x="${x}" y="${padT + h + 18}" fill="${s === currentSec ? '#facc15' : '#94a3b8'}" font-size="11" font-weight="${s === currentSec ? 'bold' : 'normal'}" text-anchor="middle">${s + 1}区</text>`;
+  }
+  // 現在区間のハイライト縦線
+  const curX = padL + (currentSec / 14) * w;
+  html += `<line x1="${curX}" y1="${padT}" x2="${curX}" y2="${padT + h}" stroke="#facc15" stroke-width="2" stroke-dasharray="4 3"/>`;
+
+  // 各チームの折れ線描画
+  const gradeColors = { 1: "#ef4444", 2: "#22c55e", 3: "#3b82f6" };
+  teams.forEach(team => {
+    const isSelected = selectedTeam === team.id;
+    const isDimmed = selectedTeam && !isSelected;
+    const color = gradeColors[team.grade];
+    let points = "";
+    for (let s = 0; s <= currentSec; s++) {
+      const x = padL + (s / 14) * w;
+      const y = padT + ((team.ranks[s] - 1) / 24) * h;
+      points += `${x},${y} `;
+    }
+    const lastX = padL + (currentSec / 14) * w;
+    const lastY = padT + ((team.ranks[currentSec] - 1) / 24) * h;
+
+    html += `<polyline points="${points.trim()}" fill="none" stroke="${color}" stroke-width="${isSelected ? 4.5 : 2.2}" stroke-opacity="${isDimmed ? 0.15 : 0.85}" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer" onclick="toggleSelect('${team.id}')"/>`;
+    html += `<circle cx="${lastX}" cy="${lastY}" r="${isSelected ? 6 : 4}" fill="${color}" stroke="#0f172a" stroke-width="1.5" opacity="${isDimmed ? 0.2 : 1}"/>`;
+    if (isSelected || (!selectedTeam && team.ranks[currentSec] <= 3)) {
+      html += `<text x="${lastX + 8}" y="${lastY + 4}" fill="#fff" font-size="11" font-weight="bold">${team.id}</text>`;
+    }
+  });
+
+  svgEl.innerHTML = html;
+}
+
+function updateView() {
+  const cp = checkpoints[currentSec];
+  secTitleEl.textContent = cp.name;
+  secPlaceEl.textContent = cp.place;
+  tickerTextEl.textContent = cp.msg;
+  secSlider.value = currentSec;
+
+  const listHeight = rankListEl.clientHeight || 620;
+  const rowStep = listHeight / 25;
+
+  teams.forEach(team => {
+    const rank = team.ranks[currentSec];
+    const row = rowElements[team.id];
+    row.style.transform = `translateY(${(rank - 1) * rowStep}px)`;
+
+    // 選択強調
+    row.classList.toggle("highlighted", selectedTeam === team.id);
+    row.classList.toggle("dimmed", selectedTeam !== null && selectedTeam !== team.id);
+
+    // 順位バッジ
+    const badge = row.querySelector(".rank-badge");
+    badge.textContent = rank;
+    badge.className = "rank-badge " + (rank === 1 ? "rank-1" : rank === 2 ? "rank-2" : rank === 3 ? "rank-3" : "rank-other");
+
+    // バー長さ（1位が100%、25位が15%）
+    const bar = row.querySelector(".bar-fill");
+    const pct = 100 - ((rank - 1) / 24) * 85;
+    bar.style.width = `${pct}%`;
+
+    // 前区比
+    const diffEl = row.querySelector(".diff-badge");
+    if (currentSec === 0) {
+      diffEl.textContent = "-";
+      diffEl.className = "diff-badge same";
+    } else {
+      const diff = team.ranks[currentSec - 1] - rank;
+      if (diff > 0) {
+        diffEl.textContent = `↑${diff}`;
+        diffEl.className = "diff-badge up";
+      } else if (diff < 0) {
+        diffEl.textContent = `↓${Math.abs(diff)}`;
+        diffEl.className = "diff-badge down";
+      } else {
+        diffEl.textContent = "→";
+        diffEl.className = "diff-badge same";
+      }
+    }
+  });
+
+  drawGrid();
+}
+
+function startPlay() {
+  if (currentSec >= 14) currentSec = 0;
+  isPlaying = true;
+  playBtn.textContent = "❚❚ 一時停止";
+  updateView();
+  const speed = Number(document.getElementById("speedSelect").value);
+  timer = setInterval(() => {
+    if (currentSec < 14) {
+      currentSec++;
+      updateView();
+    } else {
+      stopPlay();
+    }
+  }, speed);
+}
+
+function stopPlay() {
+  isPlaying = false;
+  playBtn.textContent = "▶ 再生";
+  clearInterval(timer);
+}
+
+playBtn.addEventListener("click", () => isPlaying ? stopPlay() : startPlay());
+document.getElementById("prevBtn").addEventListener("click", () => { stopPlay(); if (currentSec > 0) { currentSec--; updateView(); } });
+document.getElementById("nextBtn").addEventListener("click", () => { stopPlay(); if (currentSec < 14) { currentSec++; updateView(); } });
+secSlider.addEventListener("input", (e) => { stopPlay(); currentSec = Number(e.target.value); updateView(); });
+document.getElementById("speedSelect").addEventListener("change", () => { if (isPlaying) { stopPlay(); startPlay(); } });
+window.addEventListener("resize", updateView);
+
+// 初期表示
+setTimeout(updateView, 50);
+</script>
+</body>
+</html>
